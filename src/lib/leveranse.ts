@@ -142,6 +142,11 @@ function lesDagsark(ark: Ark, info: Map<string, string>): LeveranseUtkast | null
     (o) => o !== "" && !KJENTE_OVERSKRIFTER.has(normaliser(o)),
   );
 
+  // Et dagsark kopiert ut alene har informasjonsfanen som ekstern lenke, og
+  // da står poststedet bare i toppinfoen (H1, «1251 Oslo / ...»).
+  const toppinfo = lesToppinfo(ark);
+  const sted = info.get("sted") ?? finnSted(toppinfo.join(" "));
+
   const perAdresse = new Map<string, StoppUtkast>();
 
   for (const rad of ark.rader.slice(overskriftsrad + 1)) {
@@ -157,7 +162,7 @@ function lesDagsark(ark: Ark, info: Map<string, string>): LeveranseUtkast | null
     let stopp = perAdresse.get(adresse);
     if (!stopp) {
       stopp = {
-        soketekst: [adresse, postnummer || info.get("sted")].filter(Boolean).join(", "),
+        soketekst: [adresse, postnummer || sted].filter(Boolean).join(", "),
         antallKunder: 0,
         utstyr: { ...TOMT_UTSTYR },
         kommentarer: [],
@@ -184,7 +189,7 @@ function lesDagsark(ark: Ark, info: Map<string, string>): LeveranseUtkast | null
 
   return {
     dato: ark.navn,
-    toppinfo: lesToppinfo(ark),
+    toppinfo,
     ansvarlige,
     notat: byggNotat(info),
     stopp,
@@ -216,10 +221,16 @@ function lesInformasjonsfane(ark: Ark[]): Map<string, string> {
 
   // Postnummer og poststed står gjerne i kommentarfeltet ("1188 OSLO. ...").
   // Tas med i adressesøket, siden gatenavn alene kan finnes flere steder.
-  const sted = /\b(\d{4})\s+([A-ZÆØÅ][A-ZÆØÅa-zæøå-]+)/.exec(info.get("kommentar") ?? "");
-  if (sted) info.set("sted", `${sted[1]} ${sted[2]}`);
+  const sted = finnSted(info.get("kommentar") ?? "");
+  if (sted) info.set("sted", sted);
 
   return info;
+}
+
+/** «1188 OSLO. ...» -> «1188 OSLO». Null når teksten ikke har postnummer og sted. */
+function finnSted(tekst: string): string | null {
+  const treff = /\b(\d{4})\s+([A-ZÆØÅ][A-ZÆØÅa-zæøå-]+)/.exec(tekst);
+  return treff ? `${treff[1]} ${treff[2]}` : null;
 }
 
 function byggNotat(info: Map<string, string>): string {
